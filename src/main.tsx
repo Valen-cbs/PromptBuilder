@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Layers, LayoutGrid, Star, Folder, FileText, Plus, ChevronRight, ChevronDown, Check, CheckCheck, Copy, Braces, AlignLeft, MoreHorizontal, PanelLeft, Search, X, ArrowUp, ArrowDown, Trash2, Pencil, Eye, Terminal, NotebookPen } from 'lucide-react';
+import { Layers, LayoutGrid, Star, Folder, FileText, Plus, ChevronRight, ChevronDown, Check, Copy, Braces, AlignLeft, MoreHorizontal, PanelLeft, Search, X, ArrowUp, ArrowDown, Trash2, Pencil } from 'lucide-react';
 import { assemble, block, key, load, task, uid, type Task, type Block } from './model';
 import '../style.css';
 type Screen = 'editor' | 'all' | 'favorites' | 'project' | 'search';
-type Form = 'project' | 'prompt' | 'edit' | 'add' | null;
+type Form = 'project' | 'prompt' | 'edit' | null;
 function App() {
   const [projects, setProjects] = useState(load);
   const [route, setRoute] = useState(() => decodeURIComponentSafe(location.hash.slice(1)));
@@ -16,18 +16,22 @@ function App() {
   const [draft, setDraft] = useState('');
   const [description, setDescription] = useState('');
   const [destination, setDestination] = useState(project.id);
-  const [kind, setKind] = useState<Block['kind']>('static');
   const [query, setQuery] = useState('');
   const [mobile, setMobile] = useState(false);
   const [menu, setMenu] = useState('');
+  const [insertAt, setInsertAt] = useState<number | null>(null);
+  const [editing, setEditing] = useState('');
   const [saved, setSaved] = useState(true);
   const [copyState, setCopyState] = useState('');
   const dialog = useRef<HTMLDialogElement>(null);
+  const focusTarget = useRef<string>(null);
   useEffect(() => {
     const change = () => {
       setRoute(decodeURIComponentSafe(location.hash.slice(1)));
       setMobile(false);
       setMenu('');
+      setInsertAt(null);
+      setEditing('');
       setCopyState('');
     };
     window.addEventListener('hashchange', change);
@@ -45,17 +49,31 @@ function App() {
     if (form) dialog.current?.showModal(); else dialog.current?.close();
   }, [form]);
   useEffect(() => {
+    if (focusTarget.current) {
+      document.getElementById(focusTarget.current)?.focus();
+      focusTarget.current = null;
+    }
+  }, [selected?.blocks, editing]);
+  useEffect(() => {
+    if (insertAt !== null) document.querySelector<HTMLButtonElement>('.insert-choices button')?.focus();
+  }, [insertAt]);
+  useEffect(() => {
     if (!copyState) return;
     const timer = setTimeout(() => setCopyState(''), 2500);
     return () => clearTimeout(timer);
   }, [copyState]);
   useEffect(() => {
     const close = (e: MouseEvent) => {
-      if (!(e.target as HTMLElement).closest('.options')) setMenu('');
+      if (!e.composedPath().some(node => node instanceof HTMLElement && node.classList.contains('options'))) {
+        setMenu('');
+        setInsertAt(null);
+      }
     };
     const escape = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        document.querySelector<HTMLButtonElement>('.options > button[aria-expanded="true"]')?.focus();
         setMenu('');
+        setInsertAt(null);
         setMobile(false);
       }
     };
@@ -83,7 +101,6 @@ function App() {
     setDescription(f === 'edit' ? selected.description : '');
     setDestination(project.id);
     setMenu('');
-    setKind('static');
   }
   function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -110,10 +127,6 @@ function App() {
       title: draft.trim(),
       description: description.trim()
     }));
-    if (form === 'add') changeTask(t => ({
-      ...t,
-      blocks: [...t.blocks, block(kind, draft.trim())]
-    }));
     setForm(null);
   }
   const blocks = selected?.blocks || [];
@@ -134,6 +147,49 @@ function App() {
       setCopyState('Select the preview text to copy manually.');
     }
   }
+  function toggleMenu(id: string) {
+    setInsertAt(null);
+    setMenu(menu === id ? '' : id);
+  }
+  function addBlock(kind: Block['kind'], index: number) {
+    const newBlock = block(kind);
+    focusTarget.current = newBlock.id;
+    if (kind === 'static') setEditing(newBlock.id);
+    changeTask(t => ({
+      ...t,
+      blocks: [...t.blocks.slice(0, index), newBlock, ...t.blocks.slice(index)]
+    }));
+    setMenu('');
+    setInsertAt(null);
+  }
+  function updateText(id: string, text: string) {
+    changeTask(t => ({ ...t, blocks: t.blocks.map(b => b.id === id ? { ...b, text } : b) }));
+  }
+  function editBlock(b: Block) {
+    setMenu('');
+    if (b.kind === 'variable' || editing === b.id) {
+      document.getElementById(b.id)?.focus();
+      return;
+    }
+    focusTarget.current = b.id;
+    setEditing(b.id);
+  }
+  function deleteBlock(b: Block) {
+    setMenu('');
+    if (b.text.trim() && !confirm('Delete this block?')) {
+      document.getElementById('options-' + b.id)?.focus();
+      return;
+    }
+    if (editing === b.id) setEditing('');
+    focusTarget.current = 'add-block';
+    changeTask(t => ({ ...t, blocks: t.blocks.filter(x => x.id !== b.id) }));
+  }
+  function blockChoices(index: number) {
+    return <div className="pop insert-choices">
+      <button onClick={() => addBlock('static', index)}><AlignLeft />Static text</button>
+      <button onClick={() => addBlock('variable', index)}><Braces />Variable text</button>
+    </div>;
+  }
   function reorder(index: number, step: number) {
     changeTask(t => {
       const next = [...t.blocks];
@@ -145,8 +201,8 @@ function App() {
     });
     setMenu('');
   }
+  const variables = blocks.filter(b => b.kind === 'variable');
   const heading = screen === 'editor' ? selected.title : screen === 'all' ? 'All prompts' : screen === 'favorites' ? 'Favorites' : screen === 'search' ? 'Search prompts' : project.title;
-  const projectIcon = (index: number) => ['blue', 'amber', 'mint'][index % 3];
   return <div className="shell">
     {mobile && <button className="scrim" aria-label="Close navigation" onClick={() => setMobile(false)} />}
     <aside className={'sidebar ' + (mobile ? 'opened' : '')}>
@@ -154,115 +210,111 @@ function App() {
         <span><Layers size={22} /></span>Promptfold</div>
       <button className="new" onClick={() => open('prompt')}><Plus size={17} /> New prompt</button>
       <div className="navgroup">
-        <div className="navlabel">Workspace</div>
         {([['all', LayoutGrid, 'All prompts'], ['favorites', Star, 'Favorites'], ['search', Search, 'Search']] as const).map(([view, Icon, label]) => <button className={'navitem ' + (view === screen ? 'active' : '')} key={view} onClick={() => go(view)}><Icon />{label}</button>)}
       </div>
       <div className="navgroup projects">
         <div className="navlabel flex items-center justify-between">Projects<button title="New project" aria-label="New project" onClick={() => open('project')}><Plus size={16} /></button>
         </div>
-        {projects.map((p, index) => <div key={p.id}>
-          <button className="navitem projectlink" onClick={() => go('project', p.id)}><Folder className={projectIcon(index)} />{p.title}{p.id === project.id ? <ChevronDown className="arrow" /> : <ChevronRight className="arrow" />}</button>
+        {projects.map((p) => <div key={p.id}>
+          <button className="navitem projectlink" onClick={() => go('project', p.id)}><Folder />{p.title}{p.id === project.id ? <ChevronDown className="arrow" /> : <ChevronRight className="arrow" />}</button>
           {p.id === project.id && <div className="tree">{p.tasks.map(t => <button key={t.id} className={'navitem ' + (selected?.id === t.id && screen === 'editor' ? 'active' : '')} onClick={() => go('editor', t.id)}><FileText />{t.title}</button>)}</div>}</div>)}</div>
-      <div className="profile">
-        <span className="avatar">P</span>
-        <div><strong>Personal workspace</strong>
-          <small>Stored on this device</small>
-        </div>
-      </div>
     </aside>
     <main>
-      <header className="topbar">
-        <button className="mobiletoggle" aria-label="Open navigation" onClick={() => setMobile(true)}><PanelLeft /></button>
-        <span className="crumb"><LayoutGrid size={15} /> Workspace</span><ChevronRight size={13} />{screen === 'editor' ? <>
-          <button onClick={() => go('project', project.id)}>{project.title}</button><ChevronRight size={13} /></> : null}<b>{heading}</b>
-        <span className="saved"><CheckCheck size={16} />{saved ? 'Saved locally' : 'Storage unavailable'}</span></header>
-      <div className="workspace">{screen === 'editor' ? <>
-        <section className="banner">
-          <div className="banner-content">
-            <span className="project-tag"><Folder size={13} />{project.title}</span>
-            <h1>{selected.title}</h1>
-            <p>{selected.description || 'Compose your prompt from reusable blocks.'}</p>
-          </div>
-          <div className="blueprint" aria-hidden="true">
-            <div className="sheet lower">
-            </div>
-            <div className="sheet middle">
-            </div>
-            <div className="sheet face">
-              <span>{'{ }'}</span><i /><i /><i />
-            </div>
-          </div>
-        </section>
-        <div className="toolbar">
-          <div className="tab"><NotebookPen size={17} />Prompt builder</div>
-          <div className="flex items-center gap-2">
-            <button className={'iconbutton ' + (selected.favorite ? 'favorite' : '')} aria-label="Toggle favorite" aria-pressed={selected.favorite} onClick={() => changeTask(t => ({
-              ...t,
-              favorite: !t.favorite
-            }))}><Star size={17} /></button>
-            <button className="iconbutton" aria-label="Edit prompt details" onClick={() => open('edit')}><Pencil size={16} /></button>
-          </div>
+      <div className="workspace">
+        <div className="context">
+          <button className="mobiletoggle iconbutton" aria-label="Open navigation" onClick={() => setMobile(true)}><PanelLeft size={19} /></button>
+          {screen === 'editor' && <button className="project-context" onClick={() => go('project', project.id)}><Folder size={15} />{project.title}</button>}
+          {!saved && <span role="status" className="save-error">Storage unavailable</span>}
         </div>
-        <div className="columns">
-          <section>
-            <div className="sectionhead">
-              <h2>Prompt blocks <small>{blocks.length}</small></h2>
-              <button className="lightbtn" onClick={() => open('add')}><Plus size={15} />Add block</button>
+        {screen === 'editor' ? <>
+          <header className="prompt-header">
+            <div>
+              <h1>{selected.title}</h1>
+              {selected.description && <p>{selected.description}</p>}
             </div>
-            {blocks.map((b, i) => <article className="block" key={b.id}>
-              <div className="blockhead">
-                <span className="index">{String(i + 1).padStart(2, '0')}</span>
-                <input aria-label={'Block ' + (i + 1) + ' name'} value={b.title} onChange={e => changeTask(t => ({
-                  ...t,
-                  blocks: t.blocks.map(x => x.id === b.id ? {
-                    ...x,
-                    title: e.target.value
-                  } : x)
-                }))} />
-                <span className={'chip ' + b.kind}>{b.kind === 'static' ? <AlignLeft /> : <Braces />}{b.kind === 'static' ? 'Static' : 'Variable'}</span>
-                <div className="options">
-                  <button aria-label={'Options for ' + b.title} aria-expanded={menu === b.id} onClick={() => setMenu(menu === b.id ? '' : b.id)}><MoreHorizontal size={17} /></button>{menu === b.id && <div className="pop">
-                    <button disabled={!i} onClick={() => reorder(i, -1)}><ArrowUp />Move up</button>
-                    <button disabled={i === blocks.length - 1} onClick={() => reorder(i, 1)}><ArrowDown />Move down</button>
-                    <button onClick={() => {
-                      if (confirm('Delete this block?')) changeTask(t => ({
-                        ...t,
-                        blocks: t.blocks.filter(x => x.id !== b.id)
-                      }));
-                      setMenu('');
-                    }}><Trash2 />Delete block</button>
-                  </div>}</div>
+            <div className="flex items-center gap-2">
+              <button className={'iconbutton ' + (selected.favorite ? 'favorite' : '')} aria-label="Toggle favorite" title="Favorite" aria-pressed={selected.favorite} onClick={() => changeTask(t => ({ ...t, favorite: !t.favorite }))}><Star size={17} /></button>
+              <button className="iconbutton" aria-label="Edit prompt details" title="Edit prompt details" onClick={() => open('edit')}><Pencil size={16} /></button>
+            </div>
+          </header>
+          <div className="columns">
+            <section aria-labelledby="variables-heading">
+              <div className="sectionhead"><h2 id="variables-heading">Variables</h2></div>
+              {variables.map((b, index) => (
+                <textarea
+                  className="text-box variable-input"
+                  id={b.id}
+                  key={b.id}
+                  aria-label={`Variable ${index + 1}`}
+                  placeholder={variables.length > 1 ? `Paste variable ${index + 1}` : 'Paste task-specific context'}
+                  value={b.text}
+                  onChange={e => updateText(b.id, e.target.value)}
+                />
+              ))}
+              {variables.length === 0 && <p className="empty-preview">Add a variable block for text that changes between runs.</p>}
+            </section>
+            <section className="previewcol" aria-labelledby="preview-heading">
+              <div className="sectionhead">
+                <h2 id="preview-heading">Preview</h2>
+                <button disabled={!output} className="primary" onClick={copy}>
+                  {copyState === 'Copied!' ? <Check /> : <Copy />}{copyState === 'Copied!' ? 'Copied!' : 'Copy prompt'}
+                </button>
               </div>
-              <textarea aria-label={b.title + ' text'} className={b.kind} placeholder={b.kind === 'variable' ? 'Paste task-specific context…' : 'Write reusable instructions…'} value={b.text} onChange={e => changeTask(t => ({
-                ...t,
-                blocks: t.blocks.map(x => x.id === b.id ? {
-                  ...x,
-                  text: e.target.value
-                } : x)
-              }))} />
-            </article>)}
-            <button className="addline" onClick={() => open('add')}><Plus size={16} />Add a block</button>
-          </section>
-          <section className="previewcol">
-            <div className="sectionhead">
-              <h2><Eye size={18} />Live preview</h2>
-            </div>
-            <div className="preview">
-              <div className="paperhead"><Terminal size={15} />Assembled prompt</div>
-              <div className="paper">{blocks.filter(b => b.text.trim()).map(b => <p key={b.id} className={b.kind}>{b.text.trim()}</p>)}{!output && <p>Add text to a block to see your prompt here.</p>}</div>
-              <div className="copyfoot">
-                <small>{output ? output.split(/\s+/).length : 0} words <span>/</span> {output.length} characters</small>
-                <button disabled={!output} className="primary" onClick={copy}>{copyState === 'Copied!' ? <Check /> : <Copy />}{copyState === 'Copied!' ? 'Copied!' : 'Copy prompt'}</button>
-                <span role="status" className={copyState.length > 10 ? '' : 'sr-only'}>{copyState}</span>
+              <div className="paper">
+                {blocks.map((b, index) => (
+                  <div className={`preview-block ${b.kind}`} key={b.id}>
+                    {editing === b.id ? (
+                      <div className="static-editor">
+                        <textarea
+                          className="text-box"
+                          id={b.id}
+                          aria-label={`Static text, block ${index + 1}`}
+                          placeholder="Write reusable instructions"
+                          value={b.text}
+                          onChange={e => updateText(b.id, e.target.value)}
+                        />
+                        <button className="lightbtn" onClick={() => {
+                          focusTarget.current = 'options-' + b.id;
+                          setEditing('');
+                        }}>Done</button>
+                      </div>
+                    ) : (
+                      <p className={b.text.trim() ? undefined : 'empty-preview'}>
+                        {b.text.trim() || (b.kind === 'static' ? 'Empty static block' : 'Empty variable')}
+                      </p>
+                    )}
+                    <div className="options">
+                      <button
+                        id={'options-' + b.id}
+                        aria-label={`Options for block ${index + 1}`}
+                        aria-expanded={menu === b.id}
+                        onClick={() => toggleMenu(b.id)}
+                      ><MoreHorizontal size={17} /></button>
+                      {menu === b.id && (insertAt !== null ? blockChoices(insertAt) : (
+                        <div className="pop">
+                          <button onClick={() => editBlock(b)}><Pencil />Edit text</button>
+                          <button onClick={() => setInsertAt(index)}><Plus />Insert above</button>
+                          <button onClick={() => setInsertAt(index + 1)}><Plus />Insert below</button>
+                          <button disabled={index === 0} onClick={() => reorder(index, -1)}><ArrowUp />Move up</button>
+                          <button disabled={index === blocks.length - 1} onClick={() => reorder(index, 1)}><ArrowDown />Move down</button>
+                          <button onClick={() => deleteBlock(b)}><Trash2 />Delete block</button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+                {blocks.length === 0 && <p className="empty-preview">Add a block to start your prompt.</p>}
               </div>
-            </div>
-            <div className="legend">
-              <span><i />Static text</span>
-              <span><i />Variable text</span>
-            </div>
-          </section>
-        </div>
-      </> : <section className="library">
+              <div className="options add-control">
+                <button id="add-block" className="lightbtn" aria-expanded={menu === 'add-block'} onClick={() => toggleMenu('add-block')}>
+                  <Plus size={16} />Add block<ChevronDown size={14} />
+                </button>
+                {menu === 'add-block' && blockChoices(blocks.length)}
+              </div>
+              <p role="status" className={copyState.length > 10 ? 'copy-error' : 'sr-only'}>{copyState}</p>
+            </section>
+          </div>
+        </> : <section className="library">
         <div className="sectionhead">
           <h1>{heading}</h1>
           <button className="lightbtn" onClick={() => open('prompt')}><Plus size={16} />New prompt</button>
@@ -279,9 +331,9 @@ function App() {
     }}>
       <form onSubmit={submit}>
         <div className="sectionhead">
-          <h2>{form === 'add' ? 'Add a block' : form === 'edit' ? 'Edit prompt' : form === 'project' ? 'New project' : 'New prompt'}</h2>
+          <h2>{form === 'edit' ? 'Edit prompt' : form === 'project' ? 'New project' : 'New prompt'}</h2>
           <button type="button" aria-label="Close dialog" onClick={() => setForm(null)}><X size={18} /></button>
-        </div>{form === 'add' && <label>Block type<select value={kind} onChange={e => setKind(e.target.value as Block['kind'])}><option value="static">Static / reusable instructions</option><option value="variable">Variable / task-specific text</option></select></label>}<label>Name<input autoFocus required maxLength={100} value={draft} onChange={e => setDraft(e.target.value)} /></label>{form === 'prompt' && <label>Project<select value={destination} onChange={e => setDestination(e.target.value)}>{projects.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}</select></label>}{(form === 'prompt' || form === 'edit') && <label>Description<input value={description} onChange={e => setDescription(e.target.value)} maxLength={240} /></label>}<button disabled={!draft.trim()} className="primary">{form === 'add' ? 'Add block' : form === 'edit' ? 'Save changes' : form === 'project' ? 'Create project' : 'Create prompt'}</button>
+        </div><label>Name<input autoFocus required maxLength={100} value={draft} onChange={e => setDraft(e.target.value)} /></label>{form === 'prompt' && <label>Project<select value={destination} onChange={e => setDestination(e.target.value)}>{projects.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}</select></label>}{(form === 'prompt' || form === 'edit') && <label>Description<input value={description} onChange={e => setDescription(e.target.value)} maxLength={240} /></label>}<button disabled={!draft.trim()} className="primary">{form === 'edit' ? 'Save changes' : form === 'project' ? 'Create project' : 'Create prompt'}</button>
       </form>
     </dialog>
   </div>;

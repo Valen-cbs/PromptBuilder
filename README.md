@@ -2,7 +2,7 @@
 
 A local-first notebook for the instructions you keep rewriting and the context that changes every time.
 
-![The Creative brief notebook with editable blocks and the assembled prompt](docs/workspace.png)
+![The Creative brief notebook with a variable input and editable prompt preview](docs/workspace.png)
 
 ## The idea
 
@@ -20,10 +20,10 @@ The notebook supplies the order. The project tree supplies the organization. You
 ## Try it
 
 1. Open **Creative brief** in the starter workspace.
-2. Replace **Project context** with your own notes. The live preview updates as you type.
+2. Paste your notes under **Variables**. The live preview updates as you type.
 3. Choose **Copy prompt** and paste the assembled text into your preferred tool.
 
-Block titles and type labels stay in the notebook. The clipboard contains each nonempty block’s text in order, with a blank line between blocks. Reorder blocks from their options menus.
+Choose **Add block** and select **Static text** or **Variable text**. The clipboard contains each nonempty block’s text in order, with a blank line between blocks. Reorder blocks from their options menus.
 
 Use the plus beside **Projects** to create a project, then **New prompt** to add a task. Star frequent prompts for quick access or search the workspace by prompt name, project, or description.
 
