@@ -1,8 +1,7 @@
 export type Block = {
   id: string;
-  kind: 'static' | 'variable';
   text: string;
-};
+} & ({ kind: 'static' } | { kind: 'variable'; name?: string });
 export type Task = {
   id: string;
   title: string;
@@ -52,12 +51,18 @@ export function load(): Project[] {
   try {
     const data: unknown = JSON.parse(localStorage.getItem(key) || 'null');
     if (Array.isArray(data) && data.length && data.every(p => typeof p?.id === 'string' && typeof p.title === 'string' && Array.isArray(p.tasks) && p.tasks.every((t: Task) => typeof t?.id === 'string' && typeof t.title === 'string' && typeof t.description === 'string' && Array.isArray(t.blocks) && t.blocks.every(b => b && ['static', 'variable'].includes(b.kind) && typeof b.text === 'string' && typeof b.id === 'string')))) {
-      // Older workspaces include a block title. Keep the text, order, type, and ID.
+      // Keep existing block data and accept workspaces saved before variables had names.
       return (data as Project[]).map(project => ({
         ...project,
         tasks: project.tasks.map(task => ({
           ...task,
-          blocks: task.blocks.map(({ id, kind, text }) => ({ id, kind, text }))
+          blocks: task.blocks.map(block => {
+            const { id, kind, text } = block;
+            if (kind === 'variable' && typeof block.name === 'string') {
+              return { id, kind, text, name: block.name };
+            }
+            return { id, kind, text };
+          })
         }))
       }));
     }

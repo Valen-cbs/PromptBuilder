@@ -49,3 +49,11 @@ React and TypeScript power the editor. Tailwind CSS and a token-based stylesheet
 
 Assembly runs entirely in the browser. Copying a prompt is the handoff to your chosen tool. Clipboard access works on localhost or HTTPS and depends on browser permission.
 
+Variables can have optional names to help you find the right field. Names appear in the editor and stay out of the copied prompt.
+
+## Settings and account screens
+
+Settings offers English, Spanish, French, Portuguese, Italian, German, Russian, Simplified Chinese, and Japanese. The selected language applies to the interface and is stored in the current browser. Project names, prompt content, and starter examples are kept as written.
+
+Sign-in and account creation are frontend screens with disabled fields. Supabase, credential handling, sessions, roles, permissions, and database access are pending a separate integration.
+

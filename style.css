@@ -160,6 +160,11 @@ button svg {
 .projectlink {
   font-weight: 550
 }
+.account-nav {
+  margin-top: auto;
+  padding: var(--space-sm) 0;
+  border-top: 1px solid var(--line);
+}
 main {
   min-width: 0;
 }
@@ -287,8 +292,27 @@ main {
   font: 15px/1.55 var(--body);
   field-sizing: content;
 }
-.variable-input {
+.variable-field {
+  display: grid;
+  gap: var(--space-2xs);
   margin-bottom: var(--space-sm);
+}
+.variable-name {
+  width: 100%;
+  min-height: 36px;
+  padding-inline: var(--space-xs);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.variable-name::placeholder {
+  color: var(--secondary);
+  font-weight: 400;
+}
+.variable-input {
   border-left: 2px solid var(--amber);
 }
 .previewcol {
@@ -345,6 +369,50 @@ dialog .primary {
 }
 .library {
   max-width: 880px
+}
+.settings-page {
+  max-width: 560px;
+  padding-block: var(--space-md);
+}
+.settings-page h1 {
+  font-size: 30px;
+  margin-bottom: var(--space-lg);
+}
+.settings-section {
+  border-top: 1px solid var(--line);
+  padding-block: var(--space-md) var(--space-lg);
+}
+.settings-section h2 {
+  font-size: 18px;
+  margin-bottom: var(--space-md);
+}
+.settings-field {
+  display: block;
+  max-width: 340px;
+  font-weight: 600;
+}
+.settings-field .field {
+  min-height: 36px;
+  font-weight: 400;
+}
+.account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  margin-top: var(--space-sm);
+}
+.account-fields {
+  display: grid;
+  gap: var(--space-md);
+  max-width: 340px;
+  margin: var(--space-lg) 0 var(--space-md);
+  padding: 0;
+  border: 0;
+}
+.account-fields input:disabled {
+  background: var(--rail);
+  color: var(--secondary);
+  cursor: not-allowed;
 }
 .library h1 {
   font-size: 30px
