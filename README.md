@@ -1,59 +1,73 @@
-# Promptfold
+﻿# Promptfold
 
-A local-first notebook for the instructions you keep rewriting and the context that changes every time.
+Write and reuse prompts in a single editor. Group them in projects or star the ones you use often.
 
-![The Creative brief notebook with a variable input and editable prompt preview](docs/workspace.png)
+## Edit a prompt
 
-## The idea
+1. Create a prompt and write your instructions in the editor.
+2. Paste a template such as `Write a [format] about [topic] for [audience]`. Each bracketed name becomes a variable. Repeated names share a value. You can also place the cursor or select text and choose **Add variable**. Click a chip to rename it.
+3. Choose **Fill in** to enter values, review the result, and copy the prompt. Each field uses the same color as its chip and every occurrence of its value in the preview.
 
-A creative strategist might use the same brief format for ten campaigns. The audience, product, and launch notes change every time. Promptfold gives those two kinds of writing separate places in one prompt.
+Use **Settings → Appearance** to choose a theme and accent color for this browser.
 
-| In the workspace | In a creative brief |
-| --- | --- |
-| **Project** groups related prompts | Content studio |
-| **Prompt** defines a repeatable task | Creative brief |
-| **Static block** holds reusable instructions | “Organize the brief into objective, audience, message, tone, and deliverables.” |
-| **Variable block** holds context for this run | Paste the new campaign notes here. |
-
-The notebook supplies the order. The project tree supplies the organization. Your destination can be any chat, editor, or tool that accepts plain text.
-
-## Try it
-
-1. Open **Creative brief** in the starter workspace.
-2. Paste your notes under **Variables**. The live preview updates as you type.
-3. Choose **Copy prompt** and paste the assembled text into your preferred tool.
-
-Choose **Add block** and select **Static text** or **Variable text**. The clipboard contains each nonempty block’s text in order, with a blank line between blocks. Reorder blocks from their options menus.
-
-Use the plus beside **Projects** to create a project, then **New prompt** to add a task. Star frequent prompts for quick access or search the workspace by prompt name, project, or description.
+The app saves guest prompts in the current browser. Signing in loads the separate workspace synced to your account. Prompts saved in the old editor open as a single document with their original variable values.
 
 ## Run locally
 
-Use Node.js 22.12 or newer and npm.
+Use Node.js 22.12 or newer.
 
 ```sh
 npm ci
 npm run dev
-```
-
-Open the local URL printed by Vite. To type-check, build, and preview the production app:
-
-```sh
 npm run build
-npm run preview
 ```
 
-## Where your prompts live
+Copy `.env.example` to `.env.local` and set the Supabase project URL and publishable key for account features. For Vercel, set those two variables in the target environment. The Vite preset builds and serves `dist`.
 
-React and TypeScript power the editor. Tailwind CSS and a token-based stylesheet define the workspace. Promptfold saves edits to `localStorage` on the current browser and origin. Clearing site data removes those edits. Variable blocks retain their most recent values until you replace them.
+## Run tests
 
-Assembly runs entirely in the browser. Copying a prompt is the handoff to your chosen tool. Clipboard access works on localhost or HTTPS and depends on browser permission.
+- `npm test` runs the isolated component, endpoint and database tests. The tests simulate MongoDB and Supabase responses and run without cloud credentials.
+- `npm run test:render` checks the published app, the MongoDB connection, the public catalog and session requirements. Set `PROMPTFOLD_URL` to check a different deployment.
 
-Variables can have optional names to help you find the right field. Names appear in the editor and stay out of the copied prompt.
+GitHub Actions runs the isolated tests and the production build on pushes and pull requests.
 
-## Settings and account screens
+## Set up authentication
 
-Settings offers English, Spanish, French, Portuguese, Italian, German, Russian, Simplified Chinese, and Japanese. The selected language applies to the interface and is stored in the current browser. Project names, prompt content, and starter examples are kept as written.
+In [Supabase Auth URL Configuration](https://supabase.com/dashboard/project/vtcmvgvdfhvtoutqakvp/auth/url-configuration), set **Site URL** to `https://promptfold.vercel.app`. For each allowed origin, including local development, allow the full return URLs `/?auth=callback`, `/?auth=email` and `/?auth=recovery`, plus the root origin for previously issued links. For example, `http://localhost:5173/?auth=email`.
 
-Sign-in and account creation are frontend screens with disabled fields. Supabase, credential handling, sessions, roles, permissions, and database access are pending a separate integration.
+### Confirmation email
 
+Keep **Confirm email** enabled and configure [custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp) for public registration. The built-in sender is restricted to project team addresses. Disable click tracking on authentication emails. In [Auth Email Templates](https://supabase.com/dashboard/project/vtcmvgvdfhvtoutqakvp/auth/templates), set the **Confirm sign up** template to use this link:
+
+```html
+<p>Confirmá tu correo para activar tu cuenta de Promptfold.</p>
+<p><a href="{{ .SiteURL }}/?auth=email&amp;token_hash={{ .TokenHash }}&amp;type=email">Confirmar correo</a></p>
+<p>Código de confirmación: {{ .Token }}</p>
+```
+
+The link opens the app, which verifies the token on a button press. The code can also be entered in the registration screen. Test with a fresh signup at an address outside the Supabase team and open the link in a separate browser profile. Verify that password sign-in is blocked before confirmation and succeeds after confirmation. Use a local Supabase project and adjust its Site URL for link testing in development.
+
+In **Reset password**, use the following link. Keep the redirect addresses above allowlisted for older links and the default PKCE callback.
+
+```html
+<p><a href="{{ .SiteURL }}/?auth=recovery&amp;token_hash={{ .TokenHash }}&amp;type=recovery">Restablecer contraseña</a></p>
+```
+
+### Google, Microsoft and Yahoo
+
+Both account screens use the same social sign-in flow. Supabase creates the account on the first successful sign-in. Enable **Allow new users to sign up** in Supabase Auth for public registration.
+
+Register each OAuth client as a web application. Add `https://vtcmvgvdfhvtoutqakvp.supabase.co/auth/v1/callback` as the provider's redirect URI, using the exact callback Supabase shows for that provider. Save each client ID and secret in Supabase under **Authentication → Sign In / Providers**. Under **URL Configuration**, allow Promptfold's return URL `https://promptfold.vercel.app/?auth=callback`. OAuth must finish in the browser and origin that started it so the PKCE verifier is available.
+
+| Button | Supabase configuration |
+| --- | --- |
+| Google | Enable [Google](https://supabase.com/docs/guides/auth/social-sign-in/auth-google). In Google Auth Platform, set the audience to External and publish the app to allow users outside the test list. |
+| Microsoft | Enable [Azure](https://supabase.com/docs/guides/auth/social-sign-in/auth-azure). Register the app for accounts in any organizational directory and personal Microsoft accounts. Use `https://login.microsoftonline.com/common` as the tenant URL. Use the client secret **value** and configure the `xms_edov` optional claim as documented. Work or school tenants may require administrator consent. |
+| Yahoo (optional) | Register a [Yahoo app](https://developer.yahoo.com/sign-in-with-yahoo/) and add a [custom OIDC provider](https://supabase.com/docs/guides/auth/custom-oauth-providers) with identifier `custom:yahoo`, issuer `https://api.login.yahoo.com`, and scopes `openid email profile`. The Yahoo button appears once Supabase accepts authorization requests for this provider. |
+
+Check `/api/auth-providers` after saving. Each configured provider should report `true`. Test **Create account** with a fresh provider account in a separate browser profile and check that Promptfold opens the workspace. Sign out, use **Sign in** with the same provider account, and verify that the same workspace opens. Test Microsoft with a personal account as well as an organizational account if both are supported.
+
+## Optional integrations
+
+- [Connect MongoDB Atlas](docs/mongodb-atlas.md) for the public catalog, friends, comments, and chat.
+- [Community requirements](docs/community-requirements.md) for privacy, moderation and rollout criteria.

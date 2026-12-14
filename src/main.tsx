@@ -1,114 +1,229 @@
 import React, { useEffect, useRef, useState } from 'react';
+import type { User } from '@supabase/supabase-js';
 import { createRoot } from 'react-dom/client';
-import { Layers, LayoutGrid, Star, Folder, FileText, Plus, ChevronRight, ChevronDown, Check, Copy, Braces, AlignLeft, MoreHorizontal, PanelLeft, Search, X, ArrowUp, ArrowDown, Trash2, Pencil, Settings, LogIn } from 'lucide-react';
-import { assemble, block, key, load, task, uid, type Task, type Block } from './model';
+import { LayoutGrid, Star, Folder, FileText, Plus, ChevronRight, ChevronDown, PanelLeft, Search, X, Pencil, Settings, LogIn, Users, Share } from 'lucide-react';
+import { Home, Appearance } from './Home';
+import { Account, hasAccountCallback } from './Account';
+import { PromptEditor } from './PromptEditor';
+import { Community } from './Community';
+import { communityText, sharingText } from './communityText';
+import { interfaceText } from './interfaceText';
+import { key, load, task, uid, type Project, type PromptContent, type Task } from './model';
 import { languages, loadLanguage, messages, saveLanguage, type Language } from './i18n';
+import { supabase } from './supabase';
+import { loadCloudLanguage, loadCloudWorkspace, saveCloudWorkspace } from './workspaceSync';
 import '../style.css';
-type Screen = 'editor' | 'all' | 'favorites' | 'project' | 'search' | 'settings' | 'sign-in' | 'sign-up';
+type Screen = 'home' | 'editor' | 'all' | 'favorites' | 'project' | 'search' | 'settings' | 'sign-in' | 'sign-up' | 'community';
 type Form = 'project' | 'prompt' | 'edit' | null;
+const communityReturnKey = 'promptfold.community-return';
 function App() {
   const [projects, setProjects] = useState(load);
   const [language, setLanguage] = useState(loadLanguage);
   const t = messages[language];
-  const [route, setRoute] = useState(() => decodeURIComponentSafe(location.hash.slice(1)));
-  const [mode, id] = route.split('/');
+  const text = interfaceText[language];
+  const [communityLabel] = communityText[language];
+  const [shareLabel] = sharingText[language];
+  const [route, setRoute] = useState(() => hasAccountCallback() ? 'sign-in/' : decodeURIComponentSafe(location.hash.slice(1)));
+  const [mode, id, shareProjectId = '', shareItem = ''] = route.split('/');
   const project = projects.find(p => p.id === id || p.tasks.some(t => t.id === id)) || projects[0];
-  const selected = project.tasks.find(t => t.id === id) || project.tasks[0];
-  const screen: Screen = ['all', 'favorites', 'search', 'project', 'settings', 'sign-in', 'sign-up'].includes(mode) ? mode as Screen : selected ? 'editor' : 'project';
+  const selected = project?.tasks.find(t => t.id === id);
+  const screen: Screen = mode === 'editor' && selected ? 'editor'
+    : ['all', 'favorites', 'search', 'project', 'settings', 'sign-in', 'sign-up', 'community'].includes(mode) ? mode as Screen : 'home';
   const [form, setForm] = useState<Form>(null);
   const [draft, setDraft] = useState('');
   const [description, setDescription] = useState('');
-  const [destination, setDestination] = useState(project.id);
+  const [destination, setDestination] = useState(project?.id ?? '');
   const [query, setQuery] = useState('');
   const [mobile, setMobile] = useState(false);
-  const [menu, setMenu] = useState('');
-  const [insertAt, setInsertAt] = useState<number | null>(null);
-  const [editing, setEditing] = useState('');
   const [saved, setSaved] = useState(true);
-  const [copyState, setCopyState] = useState<'' | 'copied' | 'error'>('');
+  const [user, setUser] = useState<User | null>(null);
+  const [cloudReadyUserId, setCloudReadyUserId] = useState('');
+  const workspaceLocked = !!user && cloudReadyUserId !== user.id;
+  const [syncMessage, setSyncMessage] = useState<'' | 'loading' | 'loadError' | 'saveError' | 'signOutError'>('');
   const dialog = useRef<HTMLDialogElement>(null);
-  const focusTarget = useRef<string>(null);
+  const authUserId = useRef<string | null>(null);
+  const cloudBaseline = useRef({ userId: '', projects, language });
+  const saveQueue = useRef(Promise.resolve());
   useEffect(() => saveLanguage(language), [language]);
   useEffect(() => {
+    if (!supabase) return;
+    let active = true;
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!active) return;
+      const nextUser = session?.user ?? null;
+      if (authUserId.current !== (nextUser?.id ?? null)) {
+        authUserId.current = nextUser?.id ?? null;
+        setCloudReadyUserId('');
+        setUser(nextUser);
+        if (!nextUser) {
+          setProjects(load());
+          setSyncMessage('');
+        }
+      }
+    });
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+  useEffect(() => {
     const change = () => {
+      if (!location.hash && hasAccountCallback()) return;
       setRoute(decodeURIComponentSafe(location.hash.slice(1)));
       setMobile(false);
-      setMenu('');
-      setInsertAt(null);
-      setEditing('');
-      setCopyState('');
     };
     window.addEventListener('hashchange', change);
     return () => window.removeEventListener('hashchange', change);
   }, []);
   useEffect(() => {
+    if (user) return;
     try {
       localStorage.setItem(key, JSON.stringify(projects));
       setSaved(true);
     } catch {
       setSaved(false);
     }
-  }, [projects]);
+  }, [projects, user]);
+  useEffect(() => {
+    if (!user || !supabase) return;
+    let active = true;
+    setCloudReadyUserId('');
+    setSyncMessage('loading');
+    (async () => {
+      try {
+        const [cloudProjects, cloudLanguage] = await Promise.all([
+          loadCloudWorkspace(user),
+          loadCloudLanguage(user)
+        ]);
+        if (!active) return;
+        const loadedProjects = cloudProjects ?? [];
+        const loadedLanguage = languages.find(item => item.code === cloudLanguage)?.code;
+        cloudBaseline.current = { userId: user.id, projects: loadedProjects, language: loadedLanguage ?? language };
+        setProjects(loadedProjects);
+        if (loadedLanguage) setLanguage(loadedLanguage);
+        setSyncMessage('');
+        setCloudReadyUserId(user.id);
+      } catch {
+        if (active) setSyncMessage('loadError');
+      }
+    })();
+    return () => { active = false; };
+  }, [user?.id]);
+  function queueSave() {
+    if (!user) return Promise.resolve();
+    const job = saveQueue.current.then(async () => {
+      const baseline = cloudBaseline.current;
+      if (authUserId.current !== user.id || baseline.userId !== user.id) return;
+      await saveCloudWorkspace(user, projects, language, baseline.projects, baseline.language);
+      cloudBaseline.current = { userId: user.id, projects, language };
+    });
+    saveQueue.current = job.catch(() => {});
+    return job;
+  }
+  useEffect(() => {
+    if (!user || !supabase || cloudReadyUserId !== user.id) return;
+    const timer = window.setTimeout(async () => {
+      try {
+        await queueSave();
+        if (authUserId.current !== user.id) return;
+        setSaved(true);
+        setSyncMessage('');
+      } catch {
+        if (authUserId.current !== user.id) return;
+        setSaved(false);
+        setSyncMessage('saveError');
+      }
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [projects, language, user, cloudReadyUserId]);
   useEffect(() => {
     if (form) dialog.current?.showModal(); else dialog.current?.close();
   }, [form]);
   useEffect(() => {
-    if (focusTarget.current) {
-      document.getElementById(focusTarget.current)?.focus();
-      focusTarget.current = null;
-    }
-  }, [selected?.blocks, editing]);
-  useEffect(() => {
-    if (insertAt !== null) document.querySelector<HTMLButtonElement>('.insert-choices button')?.focus();
-  }, [insertAt]);
-  useEffect(() => {
-    if (!copyState) return;
-    const timer = setTimeout(() => setCopyState(''), 2500);
-    return () => clearTimeout(timer);
-  }, [copyState]);
-  useEffect(() => {
-    const close = (e: MouseEvent) => {
-      if (!e.composedPath().some(node => node instanceof HTMLElement && node.classList.contains('options'))) {
-        setMenu('');
-        setInsertAt(null);
-      }
-    };
-    const escape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        document.querySelector<HTMLButtonElement>('.options > button[aria-expanded="true"]')?.focus();
-        setMenu('');
-        setInsertAt(null);
+    if (!mobile) return;
+    document.querySelector<HTMLButtonElement>('.brand')?.focus();
+    const keydown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
         setMobile(false);
+        document.querySelector<HTMLButtonElement>('.mobiletoggle')?.focus();
       }
     };
-    document.addEventListener('click', close);
-    document.addEventListener('keydown', escape);
-    return () => {
-      document.removeEventListener('click', close);
-      document.removeEventListener('keydown', escape);
-    };
-  }, []);
+    document.addEventListener('keydown', keydown);
+    return () => document.removeEventListener('keydown', keydown);
+  }, [mobile]);
   function go(view: Screen, target = '') {
-    location.hash = view + '/' + target;
+    const next = view + '/' + target;
+    location.hash = next;
+    setRoute(next);
     setMobile(false);
+    if (view !== 'sign-in' && view !== 'sign-up') {
+      try { sessionStorage.removeItem(communityReturnKey); } catch { /* Navigation still works. */ }
+    }
+  }
+  function communitySignIn(target: string) {
+    try { sessionStorage.setItem(communityReturnKey, target); } catch { /* Sign-in still works. */ }
+    go('sign-in');
+  }
+  function finishAccount() {
+    let next: string | null = null;
+    try { next = sessionStorage.getItem(communityReturnKey); } catch { /* Open the workspace. */ }
+    if (next && (next === 'share' || /^[a-f0-9]{24}$/i.test(next))) go('community', next);
+    else go('home');
+  }
+  function shareFrom(project: Project, item = 'project') {
+    if (user) go('community', ['share', project.id, item].join('/'));
+    else communitySignIn('share');
+  }
+  async function signOut() {
+    if (!supabase) return;
+    if (user && !workspaceLocked) {
+      try {
+        await queueSave();
+      } catch {
+        setSyncMessage('saveError');
+        return;
+      }
+    }
+    const { error } = await supabase.auth.signOut();
+    if (error) setSyncMessage('signOutError');
+    else go('sign-in');
   }
   function changeTask(edit: (t: Task) => Task) {
+    if (workspaceLocked || !project || !selected) return;
     setProjects(ps => ps.map(p => p.id !== project.id ? p : {
       ...p,
       tasks: p.tasks.map(t => t.id !== selected.id ? t : edit(t))
     }));
-    setCopyState('');
   }
   function open(f: Form) {
+    if (workspaceLocked) return;
     setForm(f);
-    setDraft(f === 'edit' ? selected.title : '');
-    setDescription(f === 'edit' ? selected.description : '');
-    setDestination(project.id);
-    setMenu('');
+    setDraft(f === 'edit' ? selected?.title ?? '' : '');
+    setDescription(f === 'edit' ? selected?.description ?? '' : '');
+    setDestination(project?.id ?? '');
+  }
+  function createPrompt(title: string, projectId = '', initial?: { description: string; content: PromptContent }) {
+    if (workspaceLocked) return;
+    const prompt = { ...task(title), ...initial };
+    const target = projectId || projects[0]?.id;
+    const newProject = { id: uid(), title: text.personal, tasks: [prompt] };
+    setProjects(current => current.some(item => item.id === target)
+      ? current.map(item => item.id === target ? { ...item, tasks: [...item.tasks, prompt] } : item)
+      : [...current, newProject]);
+    go('editor', prompt.id);
+  }
+  function copyProject(title: string, templates: Pick<Task, 'title' | 'description' | 'content'>[]) {
+    if (workspaceLocked || !user) return;
+    const imported = {
+      id: uid(), title,
+      tasks: templates.map(template => ({ ...task(template.title, template.description), content: template.content }))
+    };
+    setProjects(current => [...current, imported]);
+    go('project', imported.id);
   }
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!draft.trim()) return;
+    if (workspaceLocked || !draft.trim()) return;
     if (form === 'project') {
       const p = {
         id: uid(),
@@ -119,12 +234,7 @@ function App() {
       go('project', p.id);
     }
     if (form === 'prompt') {
-      const t = task(draft.trim(), description.trim());
-      setProjects(ps => ps.map(p => p.id === destination ? {
-        ...p,
-        tasks: [...p.tasks, t]
-      } : p));
-      go('editor', t.id);
+      createPrompt(draft.trim(), destination);
     }
     if (form === 'edit') changeTask(t => ({
       ...t,
@@ -133,8 +243,6 @@ function App() {
     }));
     setForm(null);
   }
-  const blocks = selected?.blocks || [];
-  const output = assemble(blocks);
   const entries = projects.flatMap(p => p.tasks.map(t => ({
     p,
     t
@@ -142,83 +250,16 @@ function App() {
   const results = entries.filter(({
     p,
     t
-  }) => (screen !== 'favorites' || t.favorite) && (screen !== 'project' || p.id === project.id) && (screen !== 'search' || (p.title + ' ' + t.title + ' ' + t.description).toLowerCase().includes(query.toLowerCase())));
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(output);
-      setCopyState('copied');
-    } catch {
-      setCopyState('error');
-    }
-  }
-  function toggleMenu(id: string) {
-    setInsertAt(null);
-    setMenu(menu === id ? '' : id);
-  }
-  function addBlock(kind: Block['kind'], index: number) {
-    const newBlock = block(kind);
-    focusTarget.current = newBlock.id;
-    if (kind === 'static') setEditing(newBlock.id);
-    changeTask(t => ({
-      ...t,
-      blocks: [...t.blocks.slice(0, index), newBlock, ...t.blocks.slice(index)]
-    }));
-    setMenu('');
-    setInsertAt(null);
-  }
-  function updateText(id: string, text: string) {
-    changeTask(t => ({ ...t, blocks: t.blocks.map(b => b.id === id ? { ...b, text } : b) }));
-  }
-  function updateVariableName(id: string, name: string) {
-    changeTask(task => ({
-      ...task,
-      blocks: task.blocks.map(b => b.id === id && b.kind === 'variable' ? { ...b, name } : b)
-    }));
-  }
-  function editBlock(b: Block) {
-    setMenu('');
-    if (b.kind === 'variable' || editing === b.id) {
-      document.getElementById(b.id)?.focus();
-      return;
-    }
-    focusTarget.current = b.id;
-    setEditing(b.id);
-  }
-  function deleteBlock(b: Block) {
-    setMenu('');
-    if ((b.text.trim() || (b.kind === 'variable' && b.name?.trim())) && !confirm(t.deleteConfirm)) {
-      document.getElementById('options-' + b.id)?.focus();
-      return;
-    }
-    if (editing === b.id) setEditing('');
-    focusTarget.current = 'add-block';
-    changeTask(t => ({ ...t, blocks: t.blocks.filter(x => x.id !== b.id) }));
-  }
-  function blockChoices(index: number) {
-    return <div className="pop insert-choices">
-      <button onClick={() => addBlock('static', index)}><AlignLeft />{t.staticText}</button>
-      <button onClick={() => addBlock('variable', index)}><Braces />{t.variableText}</button>
-    </div>;
-  }
-  function reorder(index: number, step: number) {
-    changeTask(t => {
-      const next = [...t.blocks];
-      [next[index], next[index + step]] = [next[index + step], next[index]];
-      return {
-        ...t,
-        blocks: next
-      };
-    });
-    setMenu('');
-  }
-  const variables = blocks.filter(b => b.kind === 'variable');
+  }) => (screen !== 'favorites' || t.favorite) && (screen !== 'project' || p.id === project?.id) && (screen !== 'search' || (p.title + ' ' + t.title + ' ' + t.description).toLowerCase().includes(query.toLowerCase())));
   const headings = {
+    home: text.home,
     editor: selected?.title,
     all: t.allPrompts,
     favorites: t.favorites,
     search: t.searchPrompts,
-    project: project.title,
+    project: project?.title ?? t.projects,
     settings: t.settings,
+    community: communityLabel,
     'sign-in': t.signIn,
     'sign-up': t.signUp
   };
@@ -226,32 +267,35 @@ function App() {
   const accountScreen = screen === 'sign-in' || screen === 'sign-up';
   return <div className="shell">
     {mobile && <button className="scrim" aria-label={t.closeNav} onClick={() => setMobile(false)} />}
-    <aside className={'sidebar ' + (mobile ? 'opened' : '')}>
-      <div className="brand">
-        <span><Layers size={22} /></span>Promptfold</div>
-      <button className="new" onClick={() => open('prompt')}><Plus size={17} /> {t.newPrompt}</button>
-      <div className="navgroup">
-        {([['all', LayoutGrid, t.allPrompts], ['favorites', Star, t.favorites], ['search', Search, t.search]] as const).map(([view, Icon, label]) => <button className={'navitem ' + (view === screen ? 'active' : '')} key={view} onClick={() => go(view)}><Icon />{label}</button>)}
-      </div>
+    <aside id="workspace-navigation" className={'sidebar ' + (mobile ? 'opened' : '')}>
+      <button className="brand" aria-label={'Promptfold · ' + text.home} onClick={() => go('home')}><img src="/fold.svg" alt="" width="30" height="30" />Promptfold</button>
+      <button className="new" disabled={workspaceLocked} onClick={() => open('prompt')}><Plus size={17} /> {t.newPrompt}</button>
+      <nav className="navgroup">
+        {([['all', LayoutGrid, t.allPrompts], ['favorites', Star, t.favorites], ['search', Search, t.search]] as const).map(([view, Icon, label]) => <button className={'navitem ' + (view === screen ? 'active' : '')} aria-current={view === screen ? 'page' : undefined} key={view} onClick={() => go(view)}><Icon />{label}</button>)}
+        <button className={'navitem ' + (screen === 'community' ? 'active' : '')} onClick={() => go('community')}
+          aria-current={screen === 'community' ? 'page' : undefined}><Users />{communityLabel}</button>
+      </nav>
       <div className="navgroup projects">
         <div className="navlabel flex items-center justify-between">{t.projects}<button title={t.newProject} aria-label={t.newProject} onClick={() => open('project')}><Plus size={16} /></button>
         </div>
-        {projects.map((p) => <div key={p.id}>
-          <button className="navitem projectlink" onClick={() => go('project', p.id)}><Folder />{p.title}{p.id === project.id ? <ChevronDown className="arrow" /> : <ChevronRight className="arrow" />}</button>
-          {p.id === project.id && <div className="tree">{p.tasks.map(t => <button key={t.id} className={'navitem ' + (selected?.id === t.id && screen === 'editor' ? 'active' : '')} onClick={() => go('editor', t.id)}><FileText />{t.title}</button>)}</div>}</div>)}</div>
+        {!workspaceLocked && projects.map((p) => <div key={p.id}>
+          <button className={'navitem projectlink ' + (screen === 'project' && p.id === id ? 'active' : '')} title={p.title} onClick={() => go('project', p.id)}><Folder /><span className="nav-title">{p.title}</span>{p.id === project?.id ? <ChevronDown className="arrow" /> : <ChevronRight className="arrow" />}</button>
+          {p.id === project?.id && <div className="tree">{p.tasks.map(t => <button key={t.id} title={t.title} className={'navitem ' + (selected?.id === t.id && screen === 'editor' ? 'active' : '')} onClick={() => go('editor', t.id)}><FileText /><span className="nav-title">{t.title}</span></button>)}</div>}</div>)}</div>
       <div className="account-nav">
         <button className={'navitem ' + (screen === 'settings' ? 'active' : '')} onClick={() => go('settings')}><Settings />{t.settings}</button>
-        <button className={'navitem ' + (accountScreen ? 'active' : '')} onClick={() => go('sign-in')}><LogIn />{t.signIn}</button>
+        <button className={'navitem ' + (accountScreen ? 'active' : '')} onClick={() => user ? go('settings') : go('sign-in')}><LogIn /><span className="nav-title">{user?.email || t.signIn}</span></button>
       </div>
     </aside>
     <main>
       <div className="workspace">
         <div className="context">
-          <button className="mobiletoggle iconbutton" aria-label={t.openNav} onClick={() => setMobile(true)}><PanelLeft size={19} /></button>
-          {screen === 'editor' && <button className="project-context" onClick={() => go('project', project.id)}><Folder size={15} />{project.title}</button>}
-          {!saved && <span role="status" className="save-error">{t.storageUnavailable}</span>}
+          <button className="mobiletoggle iconbutton" aria-label={t.openNav} aria-controls="workspace-navigation" aria-expanded={mobile} onClick={() => setMobile(value => !value)}><PanelLeft size={19} /></button>
+          {screen === 'editor' && project && !workspaceLocked && <button className="project-context" onClick={() => go('project', project.id)}><Folder size={15} />{project.title}</button>}
+          {user && syncMessage && <span role="status" className={syncMessage === 'loading' ? 'save-status' : 'save-error'}>{text[syncMessage]}</span>}
+          {!saved && !user && <span role="status" className="save-error">{t.storageUnavailable}</span>}
         </div>
-        {screen === 'editor' ? <>
+        {screen === 'home' ? <Home language={language} create={createPrompt} disabled={workspaceLocked} recent={workspaceLocked ? [] : entries.slice(-4).reverse().map(({ p, t }) => ({ id: t.id, title: t.title, project: p.title }))} open={id => go('editor', id)} />
+        : screen === 'editor' && selected && !workspaceLocked ? <>
           <header className="prompt-header">
             <div>
               <h1>{selected.title}</h1>
@@ -260,100 +304,20 @@ function App() {
             <div className="flex items-center gap-2">
               <button className={'iconbutton ' + (selected.favorite ? 'favorite' : '')} aria-label={t.favorite} title={t.favorite} aria-pressed={selected.favorite} onClick={() => changeTask(t => ({ ...t, favorite: !t.favorite }))}><Star size={17} /></button>
               <button className="iconbutton" aria-label={t.editDetails} title={t.editDetails} onClick={() => open('edit')}><Pencil size={16} /></button>
+              {project && <button className="iconbutton" aria-label={shareLabel} title={shareLabel} onClick={() => shareFrom(project, selected.id)}><Share size={17} /></button>}
             </div>
           </header>
-          <div className="columns">
-            <section aria-labelledby="variables-heading">
-              <div className="sectionhead"><h2 id="variables-heading">Variables</h2></div>
-              {variables.map((b, index) => {
-                const numberedLabel = t.variable.replace('{n}', String(index + 1));
-                return (
-                  <div className="variable-field" key={b.id}>
-                    <input
-                      className="variable-name"
-                      aria-label={`${t.variableName}, ${numberedLabel}`}
-                      placeholder={t.variableName}
-                      maxLength={100}
-                      value={b.name ?? ''}
-                      onChange={e => updateVariableName(b.id, e.target.value)}
-                    />
-                    <textarea
-                      className="text-box variable-input"
-                      id={b.id}
-                      aria-label={b.name?.trim() || numberedLabel}
-                      placeholder={t.pasteContext}
-                      value={b.text}
-                      onChange={e => updateText(b.id, e.target.value)}
-                    />
-                  </div>
-                );
-              })}
-              {variables.length === 0 && <p className="empty-preview">{t.noVariables}</p>}
-            </section>
-            <section className="previewcol" aria-labelledby="preview-heading">
-              <div className="sectionhead">
-                <h2 id="preview-heading">{t.preview}</h2>
-                <button disabled={!output} className="primary" onClick={copy}>
-                  {copyState === 'copied' ? <Check /> : <Copy />}{copyState === 'copied' ? t.copied : t.copyPrompt}
-                </button>
-              </div>
-              <div className="paper">
-                {blocks.map((b, index) => (
-                  <div className={`preview-block ${b.kind}`} key={b.id}>
-                    {editing === b.id ? (
-                      <div className="static-editor">
-                        <textarea
-                          className="text-box"
-                          id={b.id}
-                          aria-label={t.staticBlock.replace('{n}', String(index + 1))}
-                          placeholder={t.staticPlaceholder}
-                          value={b.text}
-                          onChange={e => updateText(b.id, e.target.value)}
-                        />
-                        <button className="lightbtn" onClick={() => {
-                          focusTarget.current = 'options-' + b.id;
-                          setEditing('');
-                        }}>{t.done}</button>
-                      </div>
-                    ) : (
-                      <p className={b.text.trim() ? undefined : 'empty-preview'}>
-                        {b.text.trim() || (b.kind === 'static' ? t.emptyStatic : t.emptyVariable)}
-                      </p>
-                    )}
-                    <div className="options">
-                      <button
-                        id={'options-' + b.id}
-                        aria-label={t.blockOptions.replace('{n}', String(index + 1))}
-                        aria-expanded={menu === b.id}
-                        onClick={() => toggleMenu(b.id)}
-                      ><MoreHorizontal size={17} /></button>
-                      {menu === b.id && (insertAt !== null ? blockChoices(insertAt) : (
-                        <div className="pop">
-                          <button onClick={() => editBlock(b)}><Pencil />{t.editText}</button>
-                          <button onClick={() => setInsertAt(index)}><Plus />{t.insertAbove}</button>
-                          <button onClick={() => setInsertAt(index + 1)}><Plus />{t.insertBelow}</button>
-                          <button disabled={index === 0} onClick={() => reorder(index, -1)}><ArrowUp />{t.moveUp}</button>
-                          <button disabled={index === blocks.length - 1} onClick={() => reorder(index, 1)}><ArrowDown />{t.moveDown}</button>
-                          <button onClick={() => deleteBlock(b)}><Trash2 />{t.deleteBlock}</button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-                {blocks.length === 0 && <p className="empty-preview">{t.noBlocks}</p>}
-              </div>
-              <div className="options add-control">
-                <button id="add-block" className="lightbtn" aria-expanded={menu === 'add-block'} onClick={() => toggleMenu('add-block')}>
-                  <Plus size={16} />{t.addBlock}<ChevronDown size={14} />
-                </button>
-                {menu === 'add-block' && blockChoices(blocks.length)}
-              </div>
-              <p role="status" className={copyState === 'error' ? 'copy-error' : 'sr-only'}>{copyState === 'copied' ? t.copied : copyState === 'error' ? t.copyError : ''}</p>
-            </section>
-          </div>
-        </> : screen === 'settings' ? (
+          <PromptEditor key={selected.id} content={selected.content} language={language} onChange={content => changeTask(task => ({ ...task, content }))} />
+        </> : screen === 'community' ? (
+          <Community key={(user?.id ?? 'guest') + (id === 'share' ? ':' + shareProjectId + ':' + shareItem : '')}
+            language={language} user={user} id={id === 'share' ? '' : id ?? ''} sharing={id === 'share'}
+            selection={{ project: shareProjectId, item: shareItem }} projects={workspaceLocked ? [] : projects}
+            workspaceLocked={workspaceLocked} open={target => go('community', target)} signIn={communitySignIn}
+            importPrompt={(title, description, content) => createPrompt(title, '', { description, content })} importProject={copyProject} />
+        ) : screen === 'settings' ? (
           <section className="settings-page">
             <h1>{heading}</h1>
+            <Appearance language={language} />
             <section className="settings-section" aria-labelledby="language-heading">
               <h2 id="language-heading">{t.language}</h2>
               <label className="settings-field">
@@ -365,37 +329,24 @@ function App() {
             </section>
             <section className="settings-section" aria-labelledby="account-heading">
               <h2 id="account-heading">{t.account}</h2>
-              <p className="empty-preview">{t.accountPending}</p>
-              <div className="account-actions">
+              {user?.email && <p className="account-address">{user.email}</p>}
+              {user && <button className="lightbtn" onClick={signOut}>{text.signOut}</button>}
+              {!user && <div className="account-actions">
                 <button className="lightbtn" onClick={() => go('sign-in')}>{t.signIn}</button>
                 <button className="lightbtn" onClick={() => go('sign-up')}>{t.signUp}</button>
-              </div>
+              </div>}
             </section>
           </section>
         ) : accountScreen ? (
-          <section className="settings-page account-page">
-            <h1>{heading}</h1>
-            <p className="empty-preview" id="account-status">{t.accountPending}</p>
-            <fieldset disabled className="account-fields" aria-describedby="account-status">
-              {screen === 'sign-up' && <label className="settings-field">
-                {t.name}<input className="field" autoComplete="name" />
-              </label>}
-              <label className="settings-field">
-                {t.email}<input className="field" type="email" autoComplete="email" />
-              </label>
-              <label className="settings-field">
-                {t.password}<input className="field" type="password" autoComplete={screen === 'sign-up' ? 'new-password' : 'current-password'} />
-              </label>
-              <button type="button" className="primary" disabled>{heading}</button>
-            </fieldset>
-            <button className="lightbtn" onClick={() => go(screen === 'sign-in' ? 'sign-up' : 'sign-in')}>
-              {screen === 'sign-in' ? t.signUp : t.signIn}
-            </button>
-          </section>
-        ) : <section className="library">
+          <Account language={language} signUp={screen === 'sign-up'} user={user}
+            onHome={finishAccount} onSwitch={() => go(screen === 'sign-in' ? 'sign-up' : 'sign-in')} onSignOut={signOut} />
+        ) : workspaceLocked ? null : <section className="library">
         <div className="sectionhead">
           <h1>{heading}</h1>
-          <button className="lightbtn" onClick={() => open('prompt')}><Plus size={16} />{t.newPrompt}</button>
+          <div className="library-actions">
+            {screen === 'project' && project && <button className="lightbtn" onClick={() => shareFrom(project)}><Share size={16} />{shareLabel}</button>}
+            <button className="lightbtn" onClick={() => open('prompt')}><Plus size={16} />{t.newPrompt}</button>
+          </div>
         </div>{screen === 'search' && <input autoFocus className="field" aria-label={t.searchPrompts} placeholder={t.searchPlaceholder} value={query} onChange={e => setQuery(e.target.value)} />}<div className="list">{results.map(({
           p,
           t
@@ -411,7 +362,15 @@ function App() {
         <div className="sectionhead">
           <h2>{form === 'edit' ? t.editPrompt : form === 'project' ? t.newProject : t.newPrompt}</h2>
           <button type="button" aria-label={t.closeDialog} onClick={() => setForm(null)}><X size={18} /></button>
-        </div><label>{t.name}<input autoFocus required maxLength={100} value={draft} onChange={e => setDraft(e.target.value)} /></label>{form === 'prompt' && <label>{t.project}<select value={destination} onChange={e => setDestination(e.target.value)}>{projects.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}</select></label>}{(form === 'prompt' || form === 'edit') && <label>{t.description}<input value={description} onChange={e => setDescription(e.target.value)} maxLength={240} /></label>}<button disabled={!draft.trim()} className="primary">{form === 'edit' ? t.saveChanges : form === 'project' ? t.createProject : t.createPrompt}</button>
+        </div>
+        <label>{t.name}<input autoFocus required maxLength={100} value={draft} onChange={e => setDraft(e.target.value)} /></label>
+        {form === 'prompt' && projects.length > 0 && <label>{t.project}
+          <select value={destination} onChange={e => setDestination(e.target.value)}>
+            {projects.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}
+          </select>
+        </label>}
+        {form === 'edit' && <label>{t.description}<input value={description} onChange={e => setDescription(e.target.value)} maxLength={240} /></label>}
+        <button disabled={workspaceLocked || !draft.trim()} className="primary">{form === 'edit' ? t.saveChanges : form === 'project' ? t.createProject : t.createPrompt}</button>
       </form>
     </dialog>
   </div>;

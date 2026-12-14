@@ -1,6 +1,8 @@
 node_modules/
 dist/
 .hallmark/
+.vercel/
 .env*
 *.local
-
+!.env.example
+atlas-credentials.env

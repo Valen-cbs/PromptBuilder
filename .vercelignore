@@ -1,0 +1,9 @@
+.env*
+atlas-credentials.env
+.hallmark/
+.git/
+dist/
+docs/
+node_modules/
+AGENTS.md
+skills/
