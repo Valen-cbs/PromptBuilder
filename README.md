@@ -57,3 +57,11 @@ Settings offers English, Spanish, French, Portuguese, Italian, German, Russian, 
 
 Sign-in and account creation are frontend screens with disabled fields. Supabase, credential handling, sessions, roles, permissions, and database access are pending a separate integration.
 
+
+## Run tests
+
+- `npm test` runs the isolated component, endpoint and database tests. The tests simulate MongoDB and Supabase responses and run without cloud credentials.
+- `npm run test:render` checks the published app, the MongoDB connection, the public catalog and session requirements. Set `PROMPTFOLD_URL` to check a different deployment.
+
+GitHub Actions runs the isolated tests and the production build on pushes and pull requests.
+
