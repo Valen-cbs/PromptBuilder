@@ -187,8 +187,8 @@ function App() {
         return;
       }
     }
-    const { error } = await supabase.auth.signOut();
-    if (error) setSyncMessage('signOutError');
+    const { error } = await supabase.auth.signOut({ scope: 'local' });
+    if (error && authUserId.current) setSyncMessage('signOutError');
     else go('sign-in');
   }
   function changeTask(edit: (t: Task) => Task) {
