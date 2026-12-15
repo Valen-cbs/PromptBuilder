@@ -22,7 +22,13 @@ npm run dev
 npm run build
 ```
 
-Copy `.env.example` to `.env.local` and set the Supabase project URL and publishable key for account features. For Vercel, set those two variables in the target environment. The Vite preset builds and serves `dist`.
+Copy `.env.example` to `.env.local` and set the Supabase project URL and publishable key for account features.
+
+## Production
+
+[Promptfold runs on Render](https://promptfold.onrender.com). Its web service builds with `npm ci && npm run build` and starts with `npm start`. The service serves the app and both API routes, with the Supabase and Atlas variables configured in its environment.
+
+The former Vercel address serves a static download page for guest workspaces saved under that origin. Users can import the file in Settings on Render while signed out. Account workspaces open after signing in with the same account.
 
 ## Run tests
 
@@ -33,7 +39,7 @@ GitHub Actions runs the isolated tests and the production build on pushes and pu
 
 ## Set up authentication
 
-In [Supabase Auth URL Configuration](https://supabase.com/dashboard/project/vtcmvgvdfhvtoutqakvp/auth/url-configuration), set **Site URL** to `https://promptfold.vercel.app`. For each allowed origin, including local development, allow the full return URLs `/?auth=callback`, `/?auth=email` and `/?auth=recovery`, plus the root origin for previously issued links. For example, `http://localhost:5173/?auth=email`.
+In [Supabase Auth URL Configuration](https://supabase.com/dashboard/project/vtcmvgvdfhvtoutqakvp/auth/url-configuration), set **Site URL** to `https://promptfold.onrender.com`. Allow the full return URLs `/?auth=callback`, `/?auth=email` and `/?auth=recovery`, plus the root on that origin. For local development, add equivalent URLs on your local Supabase project.
 
 ### Confirmation email
 
@@ -57,7 +63,7 @@ In **Reset password**, use the following link. Keep the redirect addresses above
 
 Both account screens use the same social sign-in flow. Supabase creates the account on the first successful sign-in. Enable **Allow new users to sign up** in Supabase Auth for public registration.
 
-Register each OAuth client as a web application. Add `https://vtcmvgvdfhvtoutqakvp.supabase.co/auth/v1/callback` as the provider's redirect URI, using the exact callback Supabase shows for that provider. Save each client ID and secret in Supabase under **Authentication → Sign In / Providers**. Under **URL Configuration**, allow Promptfold's return URL `https://promptfold.vercel.app/?auth=callback`. OAuth must finish in the browser and origin that started it so the PKCE verifier is available.
+Register each OAuth client as a web application. Add `https://vtcmvgvdfhvtoutqakvp.supabase.co/auth/v1/callback` as the provider's redirect URI, using the exact callback Supabase shows for that provider. Save each client ID and secret in Supabase under **Authentication → Sign In / Providers**. Under **URL Configuration**, allow Promptfold's return URL `https://promptfold.onrender.com/?auth=callback`. OAuth must finish in the browser and origin that started it so the PKCE verifier is available.
 
 | Button | Supabase configuration |
 | --- | --- |

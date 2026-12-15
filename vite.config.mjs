@@ -1,5 +1,5 @@
 import { defineConfig, loadEnv } from 'vite';
-import authProviders from './api/auth-providers.mjs';
+import authProviders from './server/auth-providers.mjs';
 import community from './server/community-endpoint.mjs';
 
 const serverVariables = [
@@ -8,6 +8,9 @@ const serverVariables = [
 ];
 
 export default defineConfig(({ mode }) => {
+  if (mode === 'archive') {
+    return { build: { rollupOptions: { input: 'archive.html' } } };
+  }
   const env = loadEnv(mode, process.cwd(), '');
   for (const name of serverVariables) {
     if (env[name] !== undefined) process.env[name] ??= env[name];

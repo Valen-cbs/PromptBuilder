@@ -1,4 +1,4 @@
-import { endpoint, requireMethod, supabaseKey, supabaseUrl } from '../server/http.mjs';
+import { endpoint, requireMethod, supabaseKey, supabaseUrl } from './http.mjs';
 
 let cached;
 

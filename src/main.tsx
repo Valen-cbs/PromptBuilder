@@ -12,6 +12,7 @@ import { key, load, task, uid, type Project, type PromptContent, type Task } fro
 import { languages, loadLanguage, messages, saveLanguage, type Language } from './i18n';
 import { supabase } from './supabase';
 import { loadCloudLanguage, loadCloudWorkspace, saveCloudWorkspace } from './workspaceSync';
+import { mergeWorkspaceBackup, readWorkspaceBackup, workspaceBackupText } from './workspaceBackup';
 import '../style.css';
 type Screen = 'home' | 'editor' | 'all' | 'favorites' | 'project' | 'search' | 'settings' | 'sign-in' | 'sign-up' | 'community';
 type Form = 'project' | 'prompt' | 'edit' | null;
@@ -40,6 +41,8 @@ function App() {
   const [cloudReadyUserId, setCloudReadyUserId] = useState('');
   const workspaceLocked = !!user && cloudReadyUserId !== user.id;
   const [syncMessage, setSyncMessage] = useState<'' | 'loading' | 'loadError' | 'saveError' | 'signOutError'>('');
+  const [importStatus, setImportStatus] = useState<'imported' | 'invalid' | ''>('');
+  const [importing, setImporting] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const authUserId = useRef<string | null>(null);
   const cloudBaseline = useRef({ userId: '', projects, language });
@@ -221,6 +224,23 @@ function App() {
     setProjects(current => [...current, imported]);
     go('project', imported.id);
   }
+  async function importLocalWorkspace(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
+    if (!file || authUserId.current || importing) return;
+    setImporting(true);
+    setImportStatus('');
+    try {
+      const backup = readWorkspaceBackup(await file.text());
+      if (authUserId.current) return;
+      setProjects(current => mergeWorkspaceBackup(current, backup));
+      setImportStatus('imported');
+    } catch {
+      setImportStatus('invalid');
+    } finally {
+      setImporting(false);
+    }
+  }
   function submit(e: React.FormEvent) {
     e.preventDefault();
     if (workspaceLocked || !draft.trim()) return;
@@ -336,6 +356,13 @@ function App() {
                 <button className="lightbtn" onClick={() => go('sign-up')}>{t.signUp}</button>
               </div>}
             </section>
+            {!user && <section className="settings-section">
+              <label className="settings-field">
+                {workspaceBackupText[language].importFile}
+                <input className="field" type="file" accept=".json,application/json" onChange={importLocalWorkspace} disabled={importing} />
+              </label>
+              {importStatus && <p role="status">{workspaceBackupText[language][importStatus]}</p>}
+            </section>}
           </section>
         ) : accountScreen ? (
           <Account language={language} signUp={screen === 'sign-up'} user={user}

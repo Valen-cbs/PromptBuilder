@@ -1,6 +1,6 @@
 import express from 'express';
 import { fileURLToPath } from 'node:url';
-import authProviders from '../api/auth-providers.mjs';
+import authProviders from './auth-providers.mjs';
 import community from './community-endpoint.mjs';
 
 const app = express();
