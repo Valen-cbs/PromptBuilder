@@ -5,7 +5,7 @@ Write and reuse prompts in a single editor. Group them in projects or star the o
 ## Edit a prompt
 
 1. Create a prompt and write your instructions in the editor.
-2. Paste a template such as `Write a [format] about [topic] for [audience]`. Each bracketed name becomes a variable. Repeated names share a value. You can also place the cursor or select text and choose **Add variable**. Click a chip to rename it.
+2. Paste a template such as `Write a {format} about [topic] for {audience}`. Each name in braces or brackets becomes a variable. Repeated names share a value. You can also place the cursor or select text and choose **Add variable**. Click a chip to rename it.
 3. Choose **Fill in** to enter values, review the result, and copy the prompt. Each field uses the same color as its chip and every occurrence of its value in the preview.
 
 Use **Settings → Appearance** to choose a theme and accent color for this browser.

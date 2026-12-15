@@ -45,6 +45,26 @@ export function parsePastedPrompt(text: string): PromptContent {
       const character = line[index];
       if (character === '\\') {
         index++;
+      } else if (character === '{' && depth === 0) {
+        const braceStart = index;
+        let braceDepth = 1;
+        let maxDepth = 1;
+        while (++index < line.length && braceDepth) {
+          if (line[index] === '\\') index++;
+          else if (line[index] === '{') maxDepth = Math.max(maxDepth, ++braceDepth);
+          else if (line[index] === '}') braceDepth--;
+        }
+        const token = line.slice(braceStart, index);
+        const match = maxDepth <= 2 ? /^(?:\{([^{}]+)\}|\{\{([^{}]+)\}\})$/.exec(token) : null;
+        const name = (match?.[1] ?? match?.[2] ?? '').trim();
+        if (braceDepth || !name || name.length > 100 || !/\p{L}/u.test(name) || /[|<>`]/.test(name)) {
+          index--;
+          continue;
+        }
+        if (!variables.has(name)) variables.set(name, { name, value: '' });
+        result += line.slice(cursor, braceStart) + variableReference(name);
+        cursor = index;
+        index--;
       } else if (character === '[') {
         if (depth === 0) {
           start = index;

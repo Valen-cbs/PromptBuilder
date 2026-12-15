@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Account } from '../../src/Account';
@@ -69,6 +69,19 @@ describe('Appearance', () => {
 });
 
 describe('PromptEditor', () => {
+  it('creates pasted brace variables and keeps existing values for repeated names', () => {
+    Object.defineProperty(document, 'execCommand', { configurable: true, value: () => false });
+    const onChange = vi.fn();
+    render(<PromptEditor language="en" content={{ body: '{{name}}', variables: [{ name: 'name', value: 'Ada' }] }} onChange={onChange} />);
+    const editor = screen.getByRole('textbox', { name: 'Prompt' });
+    fireEvent.paste(editor, { clipboardData: { getData: () => ' {name} {topic}' } });
+    Reflect.deleteProperty(document, 'execCommand');
+    expect(onChange).toHaveBeenLastCalledWith({
+      body: '{{name}} {{name}} {{topic}}',
+      variables: [expect.objectContaining({ name: 'name', value: 'Ada' }), expect.objectContaining({ name: 'topic', value: '' })]
+    });
+  });
+
   it('shows the filled prompt and emits edits to the variable value', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
