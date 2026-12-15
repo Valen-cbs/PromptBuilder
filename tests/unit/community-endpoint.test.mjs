@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import community from '../../api/community.mjs';
+import community from '../../server/community-endpoint.mjs';
 import { ApiError } from '../../server/http.mjs';
 
 const mongo = vi.hoisted(() => ({ communityDatabase: vi.fn() }));

@@ -1,7 +1,7 @@
 import express from 'express';
 import { fileURLToPath } from 'node:url';
 import authProviders from '../api/auth-providers.mjs';
-import community from '../api/community.mjs';
+import community from './community-endpoint.mjs';
 
 const app = express();
 const dist = fileURLToPath(new URL('../dist/', import.meta.url));
