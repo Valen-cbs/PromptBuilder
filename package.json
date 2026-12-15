@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:archive": "tsc --noEmit && vite build --mode archive --outDir dist-archive",
     "test": "vitest run",
     "test:render": "node --test tests/live/render.mjs",
     "start": "node server/start.mjs",

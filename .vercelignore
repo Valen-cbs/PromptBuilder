@@ -3,6 +3,7 @@ atlas-credentials.env
 .hallmark/
 .git/
 dist/
+dist-archive/
 docs/
 node_modules/
 AGENTS.md

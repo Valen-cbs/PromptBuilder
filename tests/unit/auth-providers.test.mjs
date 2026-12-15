@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
 async function readProviderSettings() {
-  const { default: handler } = await import('../../api/auth-providers.mjs');
+  const { default: handler } = await import('../../server/auth-providers.mjs');
   const response = { statusCode: 200, setHeader: vi.fn(), end: vi.fn() };
   await handler({ url: '/api/auth-providers', method: 'GET' }, response);
   expect(response.statusCode).toBe(200);

@@ -19,11 +19,11 @@ MONGODB_DB=promptfold
 
 Copiá la URI exacta que te dio Atlas, con el host y parámetros propios de tu clúster. `MONGODB_DB` elige la base donde Promptfold crea las colecciones. Debe coincidir con el privilegio `readWrite` asignado al usuario.
 
-En producción, configurá `MONGODB_URI` y `MONGODB_DB=promptfold` en **Environment** del servicio de Promptfold en Render y volvé a desplegar. Guardá la conexión sin el prefijo `VITE_`. Vercel reenvía únicamente `/api/community` a ese servicio y conserva el dominio público de la aplicación.
+En producción, configurá `MONGODB_URI` y `MONGODB_DB=promptfold` en **Environment** del servicio de Promptfold en Render y volvé a desplegar. Guardá la conexión sin el prefijo `VITE_`. El mismo servicio sirve la aplicación y conecta directamente a Atlas. Autorizá en Atlas los rangos de salida que muestra el servicio en Render.
 
 ## 3. Comprobar la conexión y usar la comunidad
 
-1. Reiniciá `npm run dev` tras editar `.env.local`. Abrí [localhost:5173/api/community?resource=status](http://localhost:5173/api/community?resource=status). En producción, verificá el mismo endpoint bajo [promptfold.vercel.app](https://promptfold.vercel.app/api/community?resource=status).
+1. Reiniciá `npm run dev` tras editar `.env.local`. Abrí [localhost:5173/api/community?resource=status](http://localhost:5173/api/community?resource=status). En producción, verificá el mismo endpoint bajo [promptfold.onrender.com](https://promptfold.onrender.com/api/community?resource=status).
 2. Si responde `{"connected":true}`, el servidor conectó y creó los índices. El primer acceso puede incluir un arranque en frío. Si devuelve `cluster_not_configured`, revisá el nombre de la variable y el entorno. Si devuelve `service_unavailable`, revisá el usuario, la contraseña codificada, la red permitida y el nombre de la base.
 3. Entrá con una cuenta de Promptfold con correo verificado y creá un **Perfil público** en **Comunidad**. Desde un prompt, elegí **Publicar**, revisá la plantilla y elegí **Público** o **Amigos** explícitamente. El catálogo público admite lectura sin cuenta. Las copias se agregan al espacio privado con las variables vacías.
 4. Con dos cuentas, buscá por usuario, enviá y aceptá una solicitud, y probá el chat. Las conversaciones abiertas consultan mensajes nuevos cada cinco segundos. Quitar la amistad o bloquear revoca el acceso al chat y a las publicaciones para amigos. Las transacciones de chat y moderación requieren un clúster o un replica set, que Atlas ya ofrece.
