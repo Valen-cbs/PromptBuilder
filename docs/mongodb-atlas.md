@@ -3,9 +3,9 @@
 ## 1. Crear el clúster y las credenciales
 
 1. Entrá a [MongoDB Atlas](https://cloud.mongodb.com/) y creá un proyecto, por ejemplo **Promptfold**.
-2. En **Database → Create**, elegí un clúster **Free** para comenzar. Seleccioná una región cercana a la de las funciones de Vercel que atienden Promptfold.
+2. En **Database → Create**, elegí un clúster **Free** para comenzar. Seleccioná una región cercana al servicio de Promptfold en Render.
 3. En **Database & Network Access → Database Users → Add New Database User**, elegí autenticación por contraseña. Creá un usuario propio para la app, por ejemplo `promptfold_app`. En sus privilegios elegí `readWrite` para la base `promptfold`. Guardá la contraseña en tu gestor.
-4. En **Network Access → IP Access List**, agregá tu IP pública actual para desarrollo local. Para producción agregá las IP de salida de las funciones. Si tenés **Vercel → Connectivity → Static IPs**, copiá esas direcciones en Atlas. La IP local solo habilita conexiones desde tu equipo. Para probar desde un plan con salida dinámica, Atlas permite una entrada temporal `0.0.0.0/0`; habilitala solo durante la prueba, con autenticación fuerte y el usuario restringido a la base. Para publicar de forma permanente, usá una salida permitida y retirala. [Red de Atlas](https://www.mongodb.com/docs/atlas/security/add-ip-address-to-list/) · [IP estática de Vercel](https://vercel.com/docs/connectivity/static-ips)
+4. En **Network Access → IP Access List**, agregá tu IP pública actual para desarrollo local. Para producción agregá los rangos de salida que aparecen en **Connect → Outbound** en el servicio de Promptfold de Render. [Red de Atlas](https://www.mongodb.com/docs/atlas/security/add-ip-address-to-list/) · [IPs de salida de Render](https://render.com/docs/outbound-ip-addresses)
 5. En el clúster, elegí **Connect → Drivers → Node.js** y copiá la URI. Reemplazá `<db_password>` con la contraseña del usuario de **base de datos**, codificada para URL si tiene caracteres reservados. Por ejemplo, `@` pasa a `%40`. [Conectar un driver](https://www.mongodb.com/docs/atlas/driver-connection/)
 
 ## 2. Dónde pegar la cadena de conexión
@@ -19,7 +19,7 @@ MONGODB_DB=promptfold
 
 Copiá la URI exacta que te dio Atlas, con el host y parámetros propios de tu clúster. `MONGODB_DB` elige la base donde Promptfold crea las colecciones. Debe coincidir con el privilegio `readWrite` asignado al usuario.
 
-En producción, entrá a [Vercel → promptfold → Settings → Environment Variables](https://vercel.com/valencabas-projects/promptfold/settings/environment-variables). Creá `MONGODB_URI` como **Sensitive** para **Production** y pegá la cadena completa. Agregá `MONGODB_DB=promptfold`. Volvé a desplegar. Para Preview podés usar otra base o clúster y otro usuario con acceso limitado. Guardá estos secretos sin el prefijo `VITE_`.
+En producción, configurá `MONGODB_URI` y `MONGODB_DB=promptfold` en **Environment** del servicio de Promptfold en Render y volvé a desplegar. Guardá la conexión sin el prefijo `VITE_`. Vercel reenvía únicamente `/api/community` a ese servicio y conserva el dominio público de la aplicación.
 
 ## 3. Comprobar la conexión y usar la comunidad
 

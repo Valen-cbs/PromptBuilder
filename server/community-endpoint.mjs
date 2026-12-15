@@ -1,6 +1,6 @@
-import { account, ApiError, endpoint, jsonBody } from '../server/http.mjs';
-import { communityDatabase } from '../server/mongo.mjs';
-import { readers, writers } from '../server/community.mjs';
+import { account, ApiError, endpoint, jsonBody } from './http.mjs';
+import { communityDatabase } from './mongo.mjs';
+import { readers, writers } from './community.mjs';
 
 const privateReads = new Set(['relationships', 'messages', 'reports']);
 

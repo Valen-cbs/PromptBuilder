@@ -12,7 +12,7 @@ export async function apiRequest<T>(path: string, body?: object): Promise<T> {
     method: body ? 'POST' : 'GET',
     headers,
     body: body ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(12_000)
+    signal: AbortSignal.timeout(45_000)
   });
   const result = await response.json();
   if (!response.ok) throw new RequestError(result.error);
