@@ -1,0 +1,54 @@
+/* Hallmark · v2.0.0 · genre: modern-minimal · redesign: restyle · shape: app screen · theme: Promptfold · modes: light+dark */
+/* Hallmark · pre-emit critique: P4 H5 E4 S3 R5 V3 · the same neutrals connect the workspace and its documents */
+:root {
+  --black: #111112;
+  --paper: #fbfbfa;
+  --surface: light-dark(var(--paper), var(--black));
+  --panel: light-dark(#ffffff, #1a1a1c);
+  --rail: light-dark(#f3f3f2, #151516);
+  --ink: light-dark(#181819, #f1f1f0);
+  --secondary: light-dark(#515154, #bcbcbf);
+  --line: light-dark(#d9d9d9, #373739);
+  --control-line: light-dark(#767676, #747477);
+  --hover: light-dark(#eaeae9, #29292b);
+  --primary: light-dark(var(--black), var(--paper));
+  --on-primary: light-dark(var(--paper), var(--black));
+  --primary-hover: color-mix(in srgb, var(--primary) 86%, var(--surface));
+  --green-light: #216044;
+  --green-dark: #a3dbb8;
+  --blue-light: #2354a2;
+  --blue-dark: #a6c8ff;
+  --orange-light: #945019;
+  --orange-dark: #ffc18f;
+  --violet-light: #603c9e;
+  --violet-dark: #d6b7ff;
+  --gray-light: #505054;
+  --gray-dark: #ceced2;
+  --accent-light: var(--green-light);
+  --accent-dark: var(--green-dark);
+  --accent: light-dark(var(--accent-light), var(--accent-dark));
+  --on-accent: light-dark(var(--paper), var(--black));
+  --tint: color-mix(in srgb, var(--accent) 11%, var(--panel));
+  --error: light-dark(#a12c34, #ffadb4);
+  --veil: rgb(17 17 18 / 46%);
+  --shadow: 0 8px 28px rgb(17 17 18 / 7%);
+  --color-focus: var(--accent);
+  --color-paper: var(--surface);
+  --promptfold-font: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-body: var(--promptfold-font);
+  --font-display: var(--font-body);
+  --appearance-control-height: 44px;
+}
+
+:root:not([data-mode]) { color-scheme: dark; --shadow: none; }
+:root[data-mode="dark"] { color-scheme: dark; --shadow: none; }
+:root[data-mode="light"], :root[data-mode="system"] { color-scheme: light; }
+@media (prefers-color-scheme: dark) {
+  :root[data-mode="system"] { color-scheme: dark; --shadow: none; }
+}
+
+[data-accent="green"] { --accent-light: var(--green-light); --accent-dark: var(--green-dark); }
+[data-accent="blue"] { --accent-light: var(--blue-light); --accent-dark: var(--blue-dark); }
+[data-accent="orange"] { --accent-light: var(--orange-light); --accent-dark: var(--orange-dark); }
+[data-accent="violet"] { --accent-light: var(--violet-light); --accent-dark: var(--violet-dark); }
+[data-accent="graphite"] { --accent-light: var(--gray-light); --accent-dark: var(--gray-dark); }
